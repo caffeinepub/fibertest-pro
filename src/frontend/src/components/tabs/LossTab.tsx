@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { LossTest, backendInterface } from "../../backend.d";
 import { FIBER_COLOR_OPTIONS, FiberColorSwatch } from "../FiberColorSwatch";
@@ -54,6 +54,9 @@ const emptyForm = {
 export default function LossTab({ actor, projectId }: Props) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editRecord, setEditRecord] = useState<LossTest | null>(null);
+  const [editForm, setEditForm] = useState(emptyForm);
   const [form, setForm] = useState(emptyForm);
 
   const { data, isLoading } = useQuery({
@@ -68,6 +71,15 @@ export default function LossTab({ actor, projectId }: Props) {
       qc.invalidateQueries({ queryKey: ["loss", String(projectId)] });
       setOpen(false);
       setForm(emptyForm);
+    },
+  });
+
+  const updateMut = useMutation({
+    mutationFn: (r: LossTest) => actor.updateLossTest(r),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["loss", String(projectId)] });
+      setEditOpen(false);
+      setEditRecord(null);
     },
   });
 
@@ -91,6 +103,40 @@ export default function LossTab({ actor, projectId }: Props) {
       testDate: form.testDate || new Date().toISOString().split("T")[0],
       testedBy: form.testedBy,
       notes: form.notes,
+    });
+  };
+
+  const openEdit = (r: LossTest) => {
+    setEditRecord(r);
+    setEditForm({
+      fiberLabel: r.fiberLabel,
+      tubeColor: r.tubeColor,
+      wavelength: r.wavelength,
+      directionAB: String(r.directionAB),
+      directionBA: String(r.directionBA),
+      passFailThreshold: String(r.passFailThreshold),
+      passed: r.passed ? "true" : "false",
+      testDate: r.testDate,
+      testedBy: r.testedBy,
+      notes: r.notes,
+    });
+    setEditOpen(true);
+  };
+
+  const handleUpdate = () => {
+    if (!editRecord) return;
+    updateMut.mutate({
+      ...editRecord,
+      fiberLabel: editForm.fiberLabel,
+      tubeColor: editForm.tubeColor,
+      wavelength: editForm.wavelength,
+      directionAB: Number.parseFloat(editForm.directionAB),
+      directionBA: Number.parseFloat(editForm.directionBA),
+      passFailThreshold: Number.parseFloat(editForm.passFailThreshold),
+      passed: editForm.passed === "true",
+      testDate: editForm.testDate || new Date().toISOString().split("T")[0],
+      testedBy: editForm.testedBy,
+      notes: editForm.notes,
     });
   };
 
@@ -156,15 +202,26 @@ export default function LossTab({ actor, projectId }: Props) {
                     {r.testedBy}
                   </TableCell>
                   <TableCell>
-                    <Button
-                      data-ocid={`loss.delete_button.${i + 1}`}
-                      variant="ghost"
-                      size="icon"
-                      className="text-red-500 hover:bg-red-50"
-                      onClick={() => delMut.mutate(r.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    <div className="flex gap-1">
+                      <Button
+                        data-ocid={`loss.edit_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-blue-500 hover:bg-blue-50"
+                        onClick={() => openEdit(r)}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        data-ocid={`loss.delete_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-red-500 hover:bg-red-50"
+                        onClick={() => delMut.mutate(r.id)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -173,6 +230,7 @@ export default function LossTab({ actor, projectId }: Props) {
         </div>
       )}
 
+      {/* Add Dialog */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent data-ocid="loss.dialog" className="max-w-lg">
           <DialogHeader>
@@ -336,6 +394,172 @@ export default function LossTab({ actor, projectId }: Props) {
               className="bg-blue-600 hover:bg-blue-700"
             >
               Add
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent data-ocid="loss.edit.dialog" className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Loss dB Test</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Fiber Label</Label>
+                <Input
+                  value={editForm.fiberLabel}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, fiberLabel: e.target.value }))
+                  }
+                  placeholder="F1"
+                />
+              </div>
+              <div>
+                <Label>Tube Color</Label>
+                <Select
+                  value={editForm.tubeColor}
+                  onValueChange={(v) =>
+                    setEditForm((f) => ({ ...f, tubeColor: v }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FIBER_COLOR_OPTIONS.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        <FiberColorSwatch color={c} />
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <Label>Wavelength</Label>
+              <Select
+                value={editForm.wavelength}
+                onValueChange={(v) =>
+                  setEditForm((f) => ({ ...f, wavelength: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {WAVELENGTHS.map((w) => (
+                    <SelectItem key={w} value={w}>
+                      {w}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>A→B (dB)</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  value={editForm.directionAB}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, directionAB: e.target.value }))
+                  }
+                />
+              </div>
+              <div>
+                <Label>B→A (dB)</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  value={editForm.directionBA}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, directionBA: e.target.value }))
+                  }
+                />
+              </div>
+              <div>
+                <Label>Threshold</Label>
+                <Input
+                  type="number"
+                  step="0.001"
+                  value={editForm.passFailThreshold}
+                  onChange={(e) =>
+                    setEditForm((f) => ({
+                      ...f,
+                      passFailThreshold: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Result</Label>
+                <Select
+                  value={editForm.passed}
+                  onValueChange={(v) =>
+                    setEditForm((f) => ({ ...f, passed: v }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="true">PASS</SelectItem>
+                    <SelectItem value="false">FAIL</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Date</Label>
+                <Input
+                  type="date"
+                  value={editForm.testDate}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, testDate: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Technician</Label>
+              <Input
+                value={editForm.testedBy}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, testedBy: e.target.value }))
+                }
+              />
+            </div>
+            <div>
+              <Label>Notes</Label>
+              <Input
+                value={editForm.notes}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, notes: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-ocid="loss.edit.cancel_button"
+              variant="outline"
+              onClick={() => setEditOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-ocid="loss.edit.save_button"
+              onClick={handleUpdate}
+              disabled={updateMut.isPending}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {updateMut.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>

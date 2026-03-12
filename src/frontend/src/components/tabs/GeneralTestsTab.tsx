@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { GeneralTest, backendInterface } from "../../backend.d";
 import { PassFailBadge } from "../PassFailBadge";
@@ -61,6 +61,9 @@ const emptyForm = {
 export default function GeneralTestsTab({ actor, projectId }: Props) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editRecord, setEditRecord] = useState<GeneralTest | null>(null);
+  const [editForm, setEditForm] = useState(emptyForm);
   const [form, setForm] = useState(emptyForm);
 
   const { data, isLoading } = useQuery({
@@ -75,6 +78,15 @@ export default function GeneralTestsTab({ actor, projectId }: Props) {
       qc.invalidateQueries({ queryKey: ["general", String(projectId)] });
       setOpen(false);
       setForm(emptyForm);
+    },
+  });
+
+  const updateMut = useMutation({
+    mutationFn: (r: GeneralTest) => actor.updateGeneralTest(r),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["general", String(projectId)] });
+      setEditOpen(false);
+      setEditRecord(null);
     },
   });
 
@@ -96,6 +108,36 @@ export default function GeneralTestsTab({ actor, projectId }: Props) {
       testDate: form.testDate || new Date().toISOString().split("T")[0],
       testedBy: form.testedBy,
       notes: form.notes,
+    });
+  };
+
+  const openEdit = (r: GeneralTest) => {
+    setEditRecord(r);
+    setEditForm({
+      testType: r.testType,
+      fiberLabel: r.fiberLabel,
+      value: String(r.value),
+      unit: r.unit,
+      passed: r.passed ? "true" : "false",
+      testDate: r.testDate,
+      testedBy: r.testedBy,
+      notes: r.notes,
+    });
+    setEditOpen(true);
+  };
+
+  const handleUpdate = () => {
+    if (!editRecord) return;
+    updateMut.mutate({
+      ...editRecord,
+      testType: editForm.testType,
+      fiberLabel: editForm.fiberLabel,
+      value: Number.parseFloat(editForm.value),
+      unit: editForm.unit,
+      passed: editForm.passed === "true",
+      testDate: editForm.testDate || new Date().toISOString().split("T")[0],
+      testedBy: editForm.testedBy,
+      notes: editForm.notes,
     });
   };
 
@@ -160,15 +202,26 @@ export default function GeneralTestsTab({ actor, projectId }: Props) {
                     {r.notes || "—"}
                   </TableCell>
                   <TableCell>
-                    <Button
-                      data-ocid={`general.delete_button.${i + 1}`}
-                      variant="ghost"
-                      size="icon"
-                      className="text-red-500 hover:bg-red-50"
-                      onClick={() => delMut.mutate(r.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    <div className="flex gap-1">
+                      <Button
+                        data-ocid={`general.edit_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-blue-500 hover:bg-blue-50"
+                        onClick={() => openEdit(r)}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        data-ocid={`general.delete_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-red-500 hover:bg-red-50"
+                        onClick={() => delMut.mutate(r.id)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -177,6 +230,7 @@ export default function GeneralTestsTab({ actor, projectId }: Props) {
         </div>
       )}
 
+      {/* Add Dialog */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent data-ocid="general.dialog">
           <DialogHeader>
@@ -303,6 +357,136 @@ export default function GeneralTestsTab({ actor, projectId }: Props) {
               className="bg-blue-600 hover:bg-blue-700"
             >
               Add
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent data-ocid="general.edit.dialog">
+          <DialogHeader>
+            <DialogTitle>Edit General Test</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label>Test Type</Label>
+              <Select
+                value={editForm.testType}
+                onValueChange={(v) =>
+                  setEditForm((f) => ({ ...f, testType: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TEST_TYPES.map((t) => (
+                    <SelectItem key={t} value={t} className="capitalize">
+                      {t.replace(/-/g, " ")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Fiber Label</Label>
+                <Input
+                  value={editForm.fiberLabel}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, fiberLabel: e.target.value }))
+                  }
+                  placeholder="F1"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label>Value</Label>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={editForm.value}
+                    onChange={(e) =>
+                      setEditForm((f) => ({ ...f, value: e.target.value }))
+                    }
+                  />
+                </div>
+                <div>
+                  <Label>Unit</Label>
+                  <Input
+                    value={editForm.unit}
+                    onChange={(e) =>
+                      setEditForm((f) => ({ ...f, unit: e.target.value }))
+                    }
+                    placeholder="dB"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>Result</Label>
+                <Select
+                  value={editForm.passed}
+                  onValueChange={(v) =>
+                    setEditForm((f) => ({ ...f, passed: v }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="true">PASS</SelectItem>
+                    <SelectItem value="false">FAIL</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Date</Label>
+                <Input
+                  type="date"
+                  value={editForm.testDate}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, testDate: e.target.value }))
+                  }
+                />
+              </div>
+              <div>
+                <Label>Technician</Label>
+                <Input
+                  value={editForm.testedBy}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, testedBy: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Notes</Label>
+              <Input
+                value={editForm.notes}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, notes: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-ocid="general.edit.cancel_button"
+              variant="outline"
+              onClick={() => setEditOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-ocid="general.edit.save_button"
+              onClick={handleUpdate}
+              disabled={updateMut.isPending}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {updateMut.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>

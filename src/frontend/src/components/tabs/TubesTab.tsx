@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { TubeRecord, backendInterface } from "../../backend.d";
 import { FIBER_COLOR_OPTIONS, FiberColorSwatch } from "../FiberColorSwatch";
@@ -38,6 +38,14 @@ interface Props {
 export default function TubesTab({ actor, projectId }: Props) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editRecord, setEditRecord] = useState<TubeRecord | null>(null);
+  const [editForm, setEditForm] = useState({
+    tubeNumber: "1",
+    tubeColor: "blue",
+    fiberCount: "12",
+    notes: "",
+  });
   const [form, setForm] = useState({
     tubeNumber: "1",
     tubeColor: "blue",
@@ -59,6 +67,15 @@ export default function TubesTab({ actor, projectId }: Props) {
     },
   });
 
+  const updateMut = useMutation({
+    mutationFn: (r: TubeRecord) => actor.updateTubeRecord(r),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tubes", String(projectId)] });
+      setEditOpen(false);
+      setEditRecord(null);
+    },
+  });
+
   const delMut = useMutation({
     mutationFn: (id: bigint) => actor.deleteTubeRecord(id),
     onSuccess: () =>
@@ -73,6 +90,28 @@ export default function TubesTab({ actor, projectId }: Props) {
       tubeColor: form.tubeColor,
       fiberCount: BigInt(form.fiberCount),
       notes: form.notes,
+    });
+  };
+
+  const openEdit = (r: TubeRecord) => {
+    setEditRecord(r);
+    setEditForm({
+      tubeNumber: String(r.tubeNumber),
+      tubeColor: r.tubeColor,
+      fiberCount: String(r.fiberCount),
+      notes: r.notes,
+    });
+    setEditOpen(true);
+  };
+
+  const handleUpdate = () => {
+    if (!editRecord) return;
+    updateMut.mutate({
+      ...editRecord,
+      tubeNumber: BigInt(editForm.tubeNumber),
+      tubeColor: editForm.tubeColor,
+      fiberCount: BigInt(editForm.fiberCount),
+      notes: editForm.notes,
     });
   };
 
@@ -113,7 +152,7 @@ export default function TubesTab({ actor, projectId }: Props) {
             </TableHeader>
             <TableBody>
               {data?.map((r, i) => (
-                <TableRow key={String(r.id)} data-ocid={"tubes.row"}>
+                <TableRow key={String(r.id)} data-ocid="tubes.row">
                   <TableCell className="font-medium">
                     {String(r.tubeNumber)}
                   </TableCell>
@@ -126,15 +165,26 @@ export default function TubesTab({ actor, projectId }: Props) {
                     {r.notes || "—"}
                   </TableCell>
                   <TableCell>
-                    <Button
-                      data-ocid={`tubes.delete_button.${i + 1}`}
-                      variant="ghost"
-                      size="icon"
-                      className="text-red-500 hover:bg-red-50"
-                      onClick={() => delMut.mutate(r.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    <div className="flex gap-1">
+                      <Button
+                        data-ocid={`tubes.edit_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-blue-500 hover:bg-blue-50"
+                        onClick={() => openEdit(r)}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        data-ocid={`tubes.delete_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-red-500 hover:bg-red-50"
+                        onClick={() => delMut.mutate(r.id)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -143,6 +193,7 @@ export default function TubesTab({ actor, projectId }: Props) {
         </div>
       )}
 
+      {/* Add Dialog */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent data-ocid="tubes.dialog">
           <DialogHeader>
@@ -220,6 +271,88 @@ export default function TubesTab({ actor, projectId }: Props) {
               className="bg-blue-600 hover:bg-blue-700"
             >
               Add
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent data-ocid="tubes.edit.dialog">
+          <DialogHeader>
+            <DialogTitle>Edit Tube Record</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Tube Number</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={editForm.tubeNumber}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, tubeNumber: e.target.value }))
+                  }
+                />
+              </div>
+              <div>
+                <Label>Fiber Count</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={editForm.fiberCount}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, fiberCount: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Tube Color</Label>
+              <Select
+                value={editForm.tubeColor}
+                onValueChange={(v) =>
+                  setEditForm((f) => ({ ...f, tubeColor: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FIBER_COLOR_OPTIONS.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      <FiberColorSwatch color={c} />
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Notes</Label>
+              <Input
+                value={editForm.notes}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, notes: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-ocid="tubes.edit.cancel_button"
+              variant="outline"
+              onClick={() => setEditOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-ocid="tubes.edit.save_button"
+              onClick={handleUpdate}
+              disabled={updateMut.isPending}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {updateMut.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>

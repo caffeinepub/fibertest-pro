@@ -53,6 +53,8 @@ const CABLE_TYPES = [
   "Indoor/Outdoor",
 ];
 
+type FilterStatus = "all" | "active" | "completed";
+
 interface Props {
   actor: backendInterface;
   onOpenProject: (id: bigint) => void;
@@ -88,7 +90,11 @@ function StatusToggleButton({
         statusMut.mutate(isCompleted ? "active" : "completed");
       }}
       disabled={statusMut.isPending}
-      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors disabled:opacity-50 ${isCompleted ? "bg-slate-100 text-slate-600 hover:bg-slate-200" : "bg-green-50 text-green-700 hover:bg-green-100"}`}
+      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors disabled:opacity-50 ${
+        isCompleted
+          ? "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          : "bg-green-50 text-green-700 hover:bg-green-100"
+      }`}
     >
       {statusMut.isPending ? (
         <Loader2 className="w-3 h-3 animate-spin" />
@@ -106,6 +112,7 @@ export default function Dashboard({ actor, onOpenProject }: Props) {
   const qc = useQueryClient();
   const { identity } = useInternetIdentity();
   const [open, setOpen] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>("all");
   const [form, setForm] = useState({
     name: "",
     location: "",
@@ -145,6 +152,18 @@ export default function Dashboard({ actor, onOpenProject }: Props) {
     });
   };
 
+  const allCount = projects?.length ?? 0;
+  const activeCount =
+    projects?.filter((p) => p.status !== "completed").length ?? 0;
+  const completedCount =
+    projects?.filter((p) => p.status === "completed").length ?? 0;
+
+  const filteredProjects = projects?.filter((p) => {
+    if (filterStatus === "active") return p.status !== "completed";
+    if (filterStatus === "completed") return p.status === "completed";
+    return true;
+  });
+
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
@@ -170,9 +189,49 @@ export default function Dashboard({ actor, onOpenProject }: Props) {
       <main className="max-w-6xl mx-auto px-6 py-8">
         <div className="mb-6">
           <h2 className="text-2xl font-bold text-slate-900">Projects</h2>
-          <p className="text-slate-500 text-sm">
-            {projects?.length ?? 0} total projects
-          </p>
+          <p className="text-slate-500 text-sm">{allCount} total projects</p>
+        </div>
+
+        {/* Filter Tabs */}
+        <div className="flex gap-2 mb-6">
+          <button
+            type="button"
+            data-ocid="dashboard.filter_all.tab"
+            onClick={() => setFilterStatus("all")}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              filterStatus === "all"
+                ? "bg-slate-900 text-white"
+                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            All <span className="ml-1 text-xs opacity-70">{allCount}</span>
+          </button>
+          <button
+            type="button"
+            data-ocid="dashboard.filter_active.tab"
+            onClick={() => setFilterStatus("active")}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              filterStatus === "active"
+                ? "bg-blue-600 text-white"
+                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            Active{" "}
+            <span className="ml-1 text-xs opacity-70">{activeCount}</span>
+          </button>
+          <button
+            type="button"
+            data-ocid="dashboard.filter_completed.tab"
+            onClick={() => setFilterStatus("completed")}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              filterStatus === "completed"
+                ? "bg-green-600 text-white"
+                : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            Completed{" "}
+            <span className="ml-1 text-xs opacity-70">{completedCount}</span>
+          </button>
         </div>
 
         {isLoading ? (
@@ -181,18 +240,26 @@ export default function Dashboard({ actor, onOpenProject }: Props) {
               <Skeleton key={i} className="h-40" />
             ))}
           </div>
-        ) : projects?.length === 0 ? (
+        ) : filteredProjects?.length === 0 ? (
           <div
             data-ocid="projects.empty_state"
             className="text-center py-20 text-slate-400"
           >
             <Cable className="w-16 h-16 mx-auto mb-4 opacity-30" />
-            <p className="text-lg font-medium">No projects yet</p>
-            <p className="text-sm">Create your first project to get started</p>
+            <p className="text-lg font-medium">
+              {filterStatus === "all"
+                ? "No projects yet"
+                : `No ${filterStatus} projects`}
+            </p>
+            <p className="text-sm">
+              {filterStatus === "all"
+                ? "Create your first project to get started"
+                : `No projects with ${filterStatus} status`}
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {projects?.map((p, i) => (
+            {filteredProjects?.map((p, i) => (
               <Card
                 key={String(p.id)}
                 data-ocid={`projects.item.${i + 1}`}

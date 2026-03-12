@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { VFLRecord, backendInterface } from "../../backend.d";
 import { FIBER_COLOR_OPTIONS, FiberColorSwatch } from "../FiberColorSwatch";
@@ -49,6 +49,9 @@ const emptyForm = {
 export default function VFLTab({ actor, projectId }: Props) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editRecord, setEditRecord] = useState<VFLRecord | null>(null);
+  const [editForm, setEditForm] = useState(emptyForm);
   const [form, setForm] = useState(emptyForm);
 
   const { data, isLoading } = useQuery({
@@ -63,6 +66,15 @@ export default function VFLTab({ actor, projectId }: Props) {
       qc.invalidateQueries({ queryKey: ["vfl", String(projectId)] });
       setOpen(false);
       setForm(emptyForm);
+    },
+  });
+
+  const updateMut = useMutation({
+    mutationFn: (r: VFLRecord) => actor.updateVflRecord(r),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["vfl", String(projectId)] });
+      setEditOpen(false);
+      setEditRecord(null);
     },
   });
 
@@ -83,6 +95,34 @@ export default function VFLTab({ actor, projectId }: Props) {
       testDate: form.testDate || new Date().toISOString().split("T")[0],
       testedBy: form.testedBy,
       notes: form.notes,
+    });
+  };
+
+  const openEdit = (r: VFLRecord) => {
+    setEditRecord(r);
+    setEditForm({
+      fiberLabel: r.fiberLabel,
+      tubeColor: r.tubeColor,
+      result: r.result,
+      faultLocation: r.faultLocation,
+      testDate: r.testDate,
+      testedBy: r.testedBy,
+      notes: r.notes,
+    });
+    setEditOpen(true);
+  };
+
+  const handleUpdate = () => {
+    if (!editRecord) return;
+    updateMut.mutate({
+      ...editRecord,
+      fiberLabel: editForm.fiberLabel,
+      tubeColor: editForm.tubeColor,
+      result: editForm.result,
+      faultLocation: editForm.faultLocation,
+      testDate: editForm.testDate || new Date().toISOString().split("T")[0],
+      testedBy: editForm.testedBy,
+      notes: editForm.notes,
     });
   };
 
@@ -148,15 +188,26 @@ export default function VFLTab({ actor, projectId }: Props) {
                     {r.notes || "—"}
                   </TableCell>
                   <TableCell>
-                    <Button
-                      data-ocid={`vfl.delete_button.${i + 1}`}
-                      variant="ghost"
-                      size="icon"
-                      className="text-red-500 hover:bg-red-50"
-                      onClick={() => delMut.mutate(r.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    <div className="flex gap-1">
+                      <Button
+                        data-ocid={`vfl.edit_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-blue-500 hover:bg-blue-50"
+                        onClick={() => openEdit(r)}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        data-ocid={`vfl.delete_button.${i + 1}`}
+                        variant="ghost"
+                        size="icon"
+                        className="text-red-500 hover:bg-red-50"
+                        onClick={() => delMut.mutate(r.id)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -165,6 +216,7 @@ export default function VFLTab({ actor, projectId }: Props) {
         </div>
       )}
 
+      {/* Add Dialog */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent data-ocid="vfl.dialog">
           <DialogHeader>
@@ -281,6 +333,123 @@ export default function VFLTab({ actor, projectId }: Props) {
               className="bg-blue-600 hover:bg-blue-700"
             >
               Add
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent data-ocid="vfl.edit.dialog">
+          <DialogHeader>
+            <DialogTitle>Edit VFL Record</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Fiber Label</Label>
+                <Input
+                  value={editForm.fiberLabel}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, fiberLabel: e.target.value }))
+                  }
+                  placeholder="F1"
+                />
+              </div>
+              <div>
+                <Label>Tube Color</Label>
+                <Select
+                  value={editForm.tubeColor}
+                  onValueChange={(v) =>
+                    setEditForm((f) => ({ ...f, tubeColor: v }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FIBER_COLOR_OPTIONS.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        <FiberColorSwatch color={c} />
+                        {c}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <Label>Result</Label>
+              <Select
+                value={editForm.result}
+                onValueChange={(v) => setEditForm((f) => ({ ...f, result: v }))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pass">Pass</SelectItem>
+                  <SelectItem value="fault">Fault</SelectItem>
+                  <SelectItem value="bend">Bend</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Fault Location</Label>
+              <Input
+                value={editForm.faultLocation}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, faultLocation: e.target.value }))
+                }
+                placeholder="e.g. 45m from end A"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Date</Label>
+                <Input
+                  type="date"
+                  value={editForm.testDate}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, testDate: e.target.value }))
+                  }
+                />
+              </div>
+              <div>
+                <Label>Technician</Label>
+                <Input
+                  value={editForm.testedBy}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, testedBy: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Notes</Label>
+              <Input
+                value={editForm.notes}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, notes: e.target.value }))
+                }
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              data-ocid="vfl.edit.cancel_button"
+              variant="outline"
+              onClick={() => setEditOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              data-ocid="vfl.edit.save_button"
+              onClick={handleUpdate}
+              disabled={updateMut.isPending}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              {updateMut.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>
